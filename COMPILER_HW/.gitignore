@@ -8,6 +8,10 @@ gen
 *.bvm
 *.dSYM/
 
+#user test
+test/big.sl
+*grind.*
+
 # grading working files
 corpus_out/
 grading/checksums.txt

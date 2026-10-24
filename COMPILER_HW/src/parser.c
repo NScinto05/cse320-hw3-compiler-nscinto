@@ -10,16 +10,48 @@
 #include <string.h>
 #include <stdio.h>
 
+#define AST_BLOCK_SIZE 256
+typedef struct AstBlock {
+    struct AstBlock *next;
+    size_t used;
+    AstNode nodes[AST_BLOCK_SIZE];
+} AstBlock;
+
+static AstBlock *ast_blocks = NULL;
+
 /* ----- node construction ----- */
 
+static AstNode *new_node(NodeKind k) {
+    if (!ast_blocks || ast_blocks->used == AST_BLOCK_SIZE) {
+        //AstBlock *block = calloc(1, sizeof *block);
+        AstBlock *block = malloc(sizeof *block);
+        if (!block) { fprintf(stderr, "AST allocation failed"); exit(EXIT_FAILURE); }
+        block->used = 0;
+        block->next = ast_blocks;
+        ast_blocks = block;
+    }
+    AstNode *n = &ast_blocks->nodes[ast_blocks->used++];
+    memset(n, 0, sizeof *n);
+    n->kind = k;
+    return n;
+
+}
+/*
 static AstNode *new_node(NodeKind k) {
     AstNode *n = calloc(1, sizeof *n);
     n->kind = k;
     return n;
 }
+*/
 
 static void list_push(AstNode *n, AstNode *child) {
-    n->list = realloc(n->list, (n->nlist + 1) * sizeof(AstNode *));
+    if (!n->nlist || (n->nlist >=4 && !(n->nlist & (n->nlist - 1)))) {
+        size_t nc = n->nlist == 0 ? 4 : (size_t)n->nlist * 2;
+        AstNode **tmp = realloc(n->list, nc * sizeof(AstNode *));
+        if (!tmp) { fprintf(stderr, "out of memory"); exit(EXIT_FAILURE); }
+        n->list = tmp;
+    }
+    //n->list = realloc(n->list, (n->nlist + 1) * sizeof(AstNode *));
     n->list[n->nlist++] = child;
 }
 
@@ -462,13 +494,21 @@ AstNode *parse_program(const char *src, size_t len, const char *fname) {
 }
 
 /* ----- cleanup ------ */
-void ast_free(AstNode *n) {
-    if (!n) return;
-    ast_free(n->a);
-    ast_free(n->b);
-    ast_free(n->c);
-    for (int i = 0; i < n->nlist; ++i) ast_free(n->list[i]);
+static void ast_free_contents(AstNode *n) {
+    if (!n) return; 
+    ast_free_contents(n->a);
+    ast_free_contents(n->b);
+    ast_free_contents(n->c);
+    for (int i = 0; i < n->nlist; ++i) ast_free_contents(n->list[i]);
     free(n->list);
     if (n->kind == N_FUNC) free((char *)n->name);
-    free(n);
+}
+
+void ast_free(AstNode *n) {
+    ast_free_contents(n);
+    while (ast_blocks) {
+        AstBlock *next = ast_blocks->next;
+        free(ast_blocks);
+        ast_blocks = next;
+    }
 }

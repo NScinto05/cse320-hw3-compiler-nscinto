@@ -10,6 +10,12 @@
 #include <ctype.h>
 #include <stdio.h>
 
+typedef struct {
+    InternEntry base;
+    size_t len;
+    char text[];
+}InternStored;
+
 static unsigned long hash_str(const char *s, size_t n) {
     unsigned long h = 1469598103934665603UL;
     for (size_t i = 0; i < n; i++) {
@@ -19,6 +25,30 @@ static unsigned long hash_str(const char *s, size_t n) {
     return h;
 }
 
+const char *intern(Lexer *lx, const char *s, size_t n) {
+    unsigned long b = hash_str(s, n) % INTERN_BUCKETS;
+    for (InternEntry *e = lx->intern[b]; e; e = e->next) {
+        InternStored *stored = (InternStored *)e;
+        if (stored->len == n && !memcmp(e->str, s, n)) 
+            return e->str;
+    }
+
+    InternStored *stored = malloc(sizeof *stored + n + 1);
+
+    if (!stored) { fprintf(stderr, "Intern allocation fail\n"); exit(EXIT_FAILURE);}
+
+    stored->len = n;
+    memcpy(stored->text, s, n);
+    stored->text[n] = '\0';
+
+    stored->base.str = stored->text;
+    stored->base.next = lx->intern[b];
+
+    lx->intern[b] = &stored->base;
+
+    return stored->base.str;
+}
+/*
 const char *intern(Lexer *lx, const char *s, size_t n) {
     unsigned long b = hash_str(s, n) % INTERN_BUCKETS;
     for (InternEntry *e = lx->intern[b]; e; e = e->next) {
@@ -33,6 +63,7 @@ const char *intern(Lexer *lx, const char *s, size_t n) {
     lx->intern[b] = e;
     return e->str;
 }
+*/
 
 void lexer_init(Lexer *lx, const char *src, size_t len) {
     memset(lx, 0, sizeof *lx);
@@ -51,7 +82,7 @@ void lexer_free(Lexer *lx) {
         InternEntry *e = lx->intern[i];
         while (e) {
             InternEntry *n = e->next;
-            free(e->str);
+            //free(e->str);
             free(e);
             e = n;
         }

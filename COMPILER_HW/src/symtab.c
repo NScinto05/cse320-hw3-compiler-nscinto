@@ -17,6 +17,18 @@
 static char tombstone_obj;
 #define TOMBSTONE ((const char *)&tombstone_obj)
 
+typedef struct {
+    const char *name;
+    int slot;
+    int depth;
+} ScopeEntry;
+
+static ScopeEntry *scope_log = NULL;
+static size_t log_count = 0;
+static size_t log_cap = 0;
+
+static int rehashing = 0;
+
 /* Content hash (FNV-1a): deterministic and address-independent. */
 static unsigned long hash_ptr(const char *p) {
     unsigned long h = 1469598103934665603UL;
@@ -29,11 +41,18 @@ void symtab_init(Symtab *st) {
     st->count = 0;
     st->depth = 0;
     st->slots = calloc(st->cap, sizeof(SymSlot));
+    log_count = 0;
+    rehashing = 0;
 }
 
 void symtab_free(Symtab *st) {
     free(st->slots);
     st->slots = NULL;
+
+    if (scope_log) free(scope_log);
+    scope_log = NULL;
+    log_count = 0;
+    log_cap = 0;
 }
 
 void scope_push(Symtab *st) {
@@ -46,6 +65,7 @@ static void rehash(Symtab *st, int newcap) {
     st->slots = calloc(newcap, sizeof(SymSlot));
     st->cap = newcap;
     st->count = 0;
+    rehashing = 1;
     for (int i = 0; i < oldcap; i++) {
         if (old[i].name && old[i].name != TOMBSTONE) {
             symtab_insert(st, old[i].name, old[i].type, old[i].slot);
@@ -60,7 +80,22 @@ static void rehash(Symtab *st, int newcap) {
             }
         }
     }
+    rehashing = 0;
     free(old);
+}
+
+static void record_symbol(const char* name, int slot, int depth) {
+    if (log_count == log_cap) {
+        size_t nc = log_cap ? log_cap * 2 : 32;
+        ScopeEntry *tmp = realloc(scope_log, nc * sizeof *scope_log);
+        if (!tmp) exit(EXIT_FAILURE);
+        scope_log = tmp;
+        log_cap = nc;
+    }
+    scope_log[log_count].name = name;
+    scope_log[log_count].slot = slot;
+    scope_log[log_count].depth = depth;
+    log_count++;
 }
 
 int symtab_insert(Symtab *st, const char *name, Type ty, int slot) {
@@ -77,6 +112,8 @@ int symtab_insert(Symtab *st, const char *name, Type ty, int slot) {
             st->slots[j].slot  = slot;
             st->slots[j].depth = st->depth;
             st->count++;
+            if (!rehashing) 
+                record_symbol(name, slot, st->depth);
             return slot;
         }
     }
@@ -86,7 +123,8 @@ SymSlot *symtab_lookup(Symtab *st, const char *name) {
     unsigned long h = hash_ptr(name);
     SymSlot *best = NULL;
     for (int p = 0; ; p++) {
-        int j = (int)((h + p) % st->cap);
+        //int j = (int)((h + p) % st->cap);
+        int j = (int)((h + p) & (st->cap - 1));
         const char *k = st->slots[j].name;
         if (k == NULL)
             break;                       /* end of probe chain */
@@ -100,6 +138,26 @@ SymSlot *symtab_lookup(Symtab *st, const char *name) {
 }
 
 void scope_pop(Symtab *st) {
+    while (log_count > 0 && scope_log[log_count - 1].depth == st->depth) {
+        ScopeEntry *entry = &scope_log[log_count - 1];
+        unsigned long h = hash_ptr(entry->name);
+        for (int p = 0; p < st->cap; ++p) {
+            int j = (int)((h + p) & (st->cap - 1));
+            SymSlot *slot = &st->slots[j];
+            if (slot->name == NULL) break;
+            if (slot->name == entry->name && slot->slot == entry->slot && slot->depth == entry->depth) {
+                slot->name = TOMBSTONE;
+                st->count--;
+                break;
+            }
+        }
+        log_count--;
+    }
+    st->depth--;
+}
+
+#if 0
+void scope_pop(Symtab *st) {
     for (int i = 0; i < st->cap; i++) {
         const char *k = st->slots[i].name;
         if (k && k != TOMBSTONE && st->slots[i].depth == st->depth) {
@@ -109,3 +167,4 @@ void scope_pop(Symtab *st) {
     }
     st->depth--;
 }
+#endif
