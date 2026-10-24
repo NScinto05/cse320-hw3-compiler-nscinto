@@ -157,6 +157,8 @@ typedef struct {
 /* Parse a whole program.  Returns an N_FUNC list node (kind N_BLOCK
  * used as a program container), or NULL on error. */
 AstNode *parse_program(const char *src, size_t len, const char *fname);
+/* free ast */
+void ast_free(AstNode *n);
 
 /* ------------------------------------------------------------------ */
 /* Codegen + emit (read-only modules)                                  */

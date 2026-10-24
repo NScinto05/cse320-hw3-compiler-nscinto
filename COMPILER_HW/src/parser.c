@@ -26,8 +26,14 @@ static void list_push(AstNode *n, AstNode *child) {
 /* ----- token cursor ----- */
 
 static void advance(Parser *P) {
+    size_t peek_idx = (size_t)(P->peek - P->lx->toks);
+    Token *next = lexer_next(P->lx);
+
+    P->cur = &P->lx->toks[peek_idx];
+    P->peek = next;
+    /*
     P->cur  = P->peek;
-    P->peek = lexer_next(P->lx);       /* cache the freshly-lexed token */
+    P->peek = lexer_next(P->lx); */       /* cache the freshly-lexed token */
 }
 
 static int check(Parser *P, TokKind k)  { return P->cur->kind == k; }
@@ -147,8 +153,7 @@ static AstNode *parse_primary(Parser *P) {
         AstNode *e = parse_expr(P);
         expect(P, T_RPAREN, "expected ')'");
         return e;
-    }
-    if (t->kind == T_IDENT) {
+    } if (t->kind == T_IDENT) {
         const char *name = t->sval;
         advance(P);
         if (check(P, T_LPAREN)) {                 /* call */
@@ -452,6 +457,18 @@ AstNode *parse_program(const char *src, size_t len, const char *fname) {
     for (int i = 0; i < P.nsigs; i++) { free(P.sigs[i].params); free((char *)P.sigs[i].name); }
     free(P.sigs);
 
-    if (had_error) return NULL;
+    if (had_error) { ast_free(prog); return NULL; }
     return prog;
+}
+
+/* ----- cleanup ------ */
+void ast_free(AstNode *n) {
+    if (!n) return;
+    ast_free(n->a);
+    ast_free(n->b);
+    ast_free(n->c);
+    for (int i = 0; i < n->nlist; ++i) ast_free(n->list[i]);
+    free(n->list);
+    if (n->kind == N_FUNC) free((char *)n->name);
+    free(n);
 }
