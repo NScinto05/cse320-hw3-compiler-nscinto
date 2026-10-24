@@ -155,16 +155,3 @@ void scope_pop(Symtab *st) {
     }
     st->depth--;
 }
-
-#if 0
-void scope_pop(Symtab *st) {
-    for (int i = 0; i < st->cap; i++) {
-        const char *k = st->slots[i].name;
-        if (k && k != TOMBSTONE && st->slots[i].depth == st->depth) {
-            st->slots[i].name = TOMBSTONE;   /* retire, keep probe chain intact */
-            st->count--;
-        }
-    }
-    st->depth--;
-}
-#endif
