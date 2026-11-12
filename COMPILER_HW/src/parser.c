@@ -123,6 +123,28 @@ static FuncSig *find_sig(Parser *P, const char *name, int *idx_out) {
     return NULL;
 }
 
+static void skip_function_body(Lexer *lx) {
+    int depth = 1;
+    const char *s = lx->src;
+
+    while (lx->pos < lx->len && depth > 0) {
+        char c = s[lx->pos++];
+
+        if (c == '\n') {
+            lx->line++;
+            continue;
+        }
+        if (c == '/' && lx->pos < lx->len && s[lx->pos] == '/') {
+            lx->pos++;
+            while (lx->pos < lx->len && s[lx->pos] != '\n') lx->pos++;
+            continue;
+        }
+
+        if (c == '{') depth++;
+        else if (c == '}') depth--;
+    }
+}
+
 /* One throwaway lexer pass to collect top-level function headers so that
  * forward calls resolve. */
 static void prescan(Parser *P, const char *src, size_t len) {
@@ -159,6 +181,13 @@ static void prescan(Parser *P, const char *src, size_t len) {
                 s->nparams = np;
                 s->params = malloc(np * sizeof(Type));
                 memcpy(s->params, params, np * sizeof(Type));
+                // optimization
+                Token *body = lexer_next(&lx);
+                if (body->kind == T_LBRACE) {
+                    skip_function_body(&lx);
+                    t = lexer_next(&lx);
+                } else { t = body; }
+                continue;
             }
         }
         t = lexer_next(&lx);
@@ -494,6 +523,7 @@ AstNode *parse_program(const char *src, size_t len, const char *fname) {
 }
 
 /* ----- cleanup ------ */
+/*
 static void ast_free_contents(AstNode *n) {
     if (!n) return; 
     ast_free_contents(n->a);
@@ -510,5 +540,20 @@ void ast_free(AstNode *n) {
         AstBlock *next = ast_blocks->next;
         free(ast_blocks);
         ast_blocks = next;
+    }
+}
+*/
+
+void ast_free(AstNode *r) {
+    (void)r;
+    while (ast_blocks) {
+        AstBlock *block = ast_blocks;
+        ast_blocks = block->next;
+        for (size_t i = 0; i < block->used; ++i) {
+            AstNode *n = &block->nodes[i];
+            free(n->list);
+            if (n->kind == N_FUNC) free((char *)n->name);
+        }
+        free(block);
     }
 }

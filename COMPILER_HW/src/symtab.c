@@ -17,6 +17,8 @@
 static char tombstone_obj;
 #define TOMBSTONE ((const char *)&tombstone_obj)
 
+extern unsigned long interned_hash(const char *name);
+
 typedef struct {
     const char *name;
     int slot;
@@ -31,9 +33,12 @@ static int rehashing = 0;
 
 /* Content hash (FNV-1a): deterministic and address-independent. */
 static unsigned long hash_ptr(const char *p) {
+    return interned_hash(p);
+    /*
     unsigned long h = 1469598103934665603UL;
     for (; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211UL; }
     return h;
+    */
 }
 
 void symtab_init(Symtab *st) {
@@ -72,7 +77,8 @@ static void rehash(Symtab *st, int newcap) {
             /* preserve depth (symtab_insert stamps current depth) */
             unsigned long h = hash_ptr(old[i].name);
             for (int p = 0; ; p++) {
-                int j = (int)((h + p) % st->cap);
+                //int j = (int)((h + p) % st->cap);
+                int j = (int)((h + p) & (st->cap - 1));
                 if (st->slots[j].name == old[i].name && st->slots[j].slot == old[i].slot) {
                     st->slots[j].depth = old[i].depth;
                     break;
@@ -121,17 +127,31 @@ int symtab_insert(Symtab *st, const char *name, Type ty, int slot) {
 
 SymSlot *symtab_lookup(Symtab *st, const char *name) {
     unsigned long h = hash_ptr(name);
+    unsigned int mask = (unsigned int)(st->cap - 1);
+    unsigned int j = (unsigned int)h & mask;
+
     SymSlot *best = NULL;
     for (int p = 0; ; p++) {
         //int j = (int)((h + p) % st->cap);
-        int j = (int)((h + p) & (st->cap - 1));
+        //int j = (int)((h + p) & (st->cap - 1));
+        SymSlot *entry = &st->slots[j];
+
+        if (!entry->name) break;
+        if (entry->name == name) 
+            if (!best || entry->depth > best->depth)
+                best = entry;
+
+        j = (j + 1) & mask;
+        /*
+
         const char *k = st->slots[j].name;
         if (k == NULL)
-            break;                       /* end of probe chain */
+            break;                       // end of probe chain 
         if (k == name) {
             if (!best || st->slots[j].depth > best->depth)
                 best = &st->slots[j];
         }
+        */
         /* TOMBSTONE: keep probing */
     }
     return best;

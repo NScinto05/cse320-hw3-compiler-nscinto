@@ -2,6 +2,7 @@
 svc
 svc-ref
 svc-asan
+svc-baseline
 svm
 gen
 *.o
@@ -10,7 +11,10 @@ gen
 
 #user test
 test/big.sl
+big.sl
 *grind.*
+cachegrind.sh
+seed.sh
 
 # grading working files
 corpus_out/
@@ -19,3 +23,5 @@ grading/checksums.txt
 # macOS AppleDouble / metadata
 ._*
 .DS_Store
+
+

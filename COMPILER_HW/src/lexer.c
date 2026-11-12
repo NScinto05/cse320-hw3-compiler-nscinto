@@ -13,6 +13,7 @@
 typedef struct {
     InternEntry base;
     size_t len;
+    unsigned long hash;
     char text[];
 }InternStored;
 
@@ -26,7 +27,9 @@ static unsigned long hash_str(const char *s, size_t n) {
 }
 
 const char *intern(Lexer *lx, const char *s, size_t n) {
-    unsigned long b = hash_str(s, n) % INTERN_BUCKETS;
+    unsigned long hash = hash_str(s,n);
+    unsigned long b = hash % INTERN_BUCKETS;
+
     for (InternEntry *e = lx->intern[b]; e; e = e->next) {
         InternStored *stored = (InternStored *)e;
         if (stored->len == n && !memcmp(e->str, s, n)) 
@@ -38,6 +41,7 @@ const char *intern(Lexer *lx, const char *s, size_t n) {
     if (!stored) { fprintf(stderr, "Intern allocation fail\n"); exit(EXIT_FAILURE);}
 
     stored->len = n;
+    stored->hash = hash;
     memcpy(stored->text, s, n);
     stored->text[n] = '\0';
 
@@ -48,6 +52,12 @@ const char *intern(Lexer *lx, const char *s, size_t n) {
 
     return stored->base.str;
 }
+
+unsigned long interned_hash(const char *name) {
+    const InternStored *entry = (const InternStored *)((const char*)name - offsetof(InternStored, text));
+    return entry->hash;
+}
+
 /*
 const char *intern(Lexer *lx, const char *s, size_t n) {
     unsigned long b = hash_str(s, n) % INTERN_BUCKETS;
@@ -99,6 +109,49 @@ static Token *push_tok(Lexer *lx, Token t) {
 }
 
 static int match_kw(const char *s, size_t n, TokKind *out) {
+
+    switch (n) {
+        case 2:
+            if (!memcmp(s, "if", 2)) {
+                *out = T_KW_IF;
+                return 1;
+            }
+            break;
+        case 3:
+            if (!memcmp(s, "int", 3)) {
+                *out = T_KW_INT;
+                return 1;
+            }
+            break;
+        case 4:
+            if (!memcmp(s, "else", 4)) {
+                *out = T_KW_ELSE;
+                return 1;
+            }
+            break;
+        case 5:
+            if (!memcmp(s, "while", 5)) {
+                *out = T_KW_WHILE;
+                return 1;
+            }
+            if (!memcmp(s, "print", 5)) {
+                *out = T_KW_PRINT;
+                return 1;
+            }
+            break;
+        case 6:
+            if (!memcmp(s, "double", 6)) {
+                *out = T_KW_DOUBLE;
+                return 1;
+            }
+            if (!memcmp(s, "return", 6)) {
+                *out = T_KW_RETURN;
+                return 1;
+            }
+            break;
+    }
+    return 0;
+    /*
     struct { const char *w; TokKind k; } kws[] = {
         {"int", T_KW_INT}, {"double", T_KW_DOUBLE}, {"if", T_KW_IF},
         {"else", T_KW_ELSE}, {"while", T_KW_WHILE}, {"return", T_KW_RETURN},
@@ -111,6 +164,7 @@ static int match_kw(const char *s, size_t n, TokKind *out) {
         }
     }
     return 0;
+    */
 }
 
 Token *lexer_next(Lexer *lx) {
